@@ -1,0 +1,65 @@
+
+name: Build KGAPK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl zipalign apksigner
+
+      - name: Download Apktool
+        run: |
+          curl -L https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
+
+      - name: Decode APK
+        run: |
+          test -f app/vanguard.apk
+          java -jar apktool.jar d -f app/vanguard.apk -o decoded
+
+      - name: Rebuild APK
+        run: |
+          java -jar apktool.jar b decoded -o KGAPK-unsigned.apk
+
+      - name: Sign APK
+        run: |
+          keytool -genkeypair -v \
+            -keystore kgapk.keystore \
+            -alias kgapk \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=KGAPK"
+
+          zipalign -f 4 KGAPK-unsigned.apk KGAPK-aligned.apk
+
+          apksigner sign \
+            --ks kgapk.keystore \
+            --ks-key-alias kgapk \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out KGAPK.apk KGAPK-aligned.apk
+
+          apksigner verify KGAPK.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KGAPK
+          path: KGAPK.apk

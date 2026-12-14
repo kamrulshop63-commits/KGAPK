@@ -18,47 +18,45 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android Build Tools
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Build Tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y curl zipalign apksigner
+          sdkmanager "platform-tools" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Download Apktool
         run: |
           curl -L https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
 
-      - name: Decode APK
+      - name: Decode Original APK
         run: |
           test -f app/vanguard.apk
           java -jar apktool.jar d -f app/vanguard.apk -o decoded
 
-      - name: Rebuild APK
+      - name: Rebuild KGAPK
         run: |
           java -jar apktool.jar b decoded -o KGAPK-unsigned.apk
 
       - name: Sign APK
         run: |
-          keytool -genkeypair -v \
-            -keystore kgapk.keystore \
-            -alias kgapk \
-            -keyalg RSA -keysize 2048 \
-            -validity 10000 \
-            -storepass android \
-            -keypass android \
-            -dname "CN=KGAPK"
+          keytool -genkeypair -keystore test.keystore \
+            -alias kgapk -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass android \
+            -keypass android -dname "CN=KGAPK"
 
-          zipalign -f 4 KGAPK-unsigned.apk KGAPK-aligned.apk
+          zipalign -f 4 KGAPK-unsigned.apk aligned.apk
 
-          apksigner sign \
-            --ks kgapk.keystore \
+          apksigner sign --ks test.keystore \
             --ks-key-alias kgapk \
             --ks-pass pass:android \
             --key-pass pass:android \
-            --out KGAPK.apk KGAPK-aligned.apk
+            --out KGAPK.apk aligned.apk
 
           apksigner verify KGAPK.apk
 
-      - name: Upload APK
+      - name: Upload KGAPK
         uses: actions/upload-artifact@v4
         with:
           name: KGAPK
